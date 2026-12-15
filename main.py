@@ -1,5 +1,7 @@
+import gc
 import os
-from collections import Counter
+
+gc.disable()  # no reference cycles are made; skip collector passes
 
 # Words are read as bytes and handled as big-endian ints, one byte per letter.
 # For a position p, (w & inv) blanks that letter and (w & inv) | (c << sh)
@@ -72,7 +74,8 @@ def solve(L, s, g, words):
             if expanded > budget and found < 3 * expanded:
                 # sparse graph searched widely: count each position's keys
                 # once, then only try positions where another word shares
-                # the key
+                # the key (imported here: most batches never need it)
+                from collections import Counter
                 ints = list(map(FB, words))
                 CI = [(Counter(map(inv.__and__, ints)).__getitem__, inv, dl)
                       for inv, dl in M]
@@ -119,6 +122,8 @@ def main():
             out.append(str(solve(L, s, g, tok[i - n:i])))
     with open(os.path.join(out_dir, name[:-3] + ".out"), "w") as f:
         f.write("\n".join(out) + "\n")
+    # the file is written and closed: skip interpreter teardown
+    os._exit(0)
 
 
 main()
