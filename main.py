@@ -73,19 +73,27 @@ def solve(L, s, g, words):
             found += len(nx)
             if expanded > budget and found < 3 * expanded:
                 # sparse graph searched widely: count each position's keys
-                # once, then only try positions where another word shares
-                # the key (imported here: most batches never need it)
+                # over the words not yet expanded (d), then only try
+                # positions where another such word shares the key. Each
+                # word expanded from here on is in d now, so it is counted
+                # once and taken off its keys' counts as it is expanded; a
+                # count never falls below the number of words of d with
+                # that key, so no neighbour is skipped. (Imported here:
+                # most batches never need it.)
                 from collections import Counter
-                ints = list(map(FB, words))
-                CI = [(Counter(map(inv.__and__, ints)).__getitem__, inv, dl)
-                      for inv, dl in M]
+                CI = []
+                for inv, dl in M:
+                    c = Counter(map(inv.__and__, d))
+                    CI.append((c.__getitem__, c.__setitem__, inv, dl))
         else:
             for w in fa:
                 r = set()
                 u = r.update
-                for get, inv, dl in CI:
+                for get, put, inv, dl in CI:
                     k = w & inv
-                    if get(k) > 1:
+                    c = get(k) - 1
+                    if c > 0:
+                        put(k, c)
                         u(filter(has, map(k.__or__, dl)))
                 if r:
                     if not meet(r):
