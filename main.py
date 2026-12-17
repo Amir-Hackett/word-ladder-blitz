@@ -39,15 +39,17 @@ def solve(L, s, g, words):
         return 0
     n = len(words)
     d = set(map(FB, words))
-    if n <= 5000:
-        # letters that appear in each column only
+    if n <= 5000 and L <= 6:
+        # letters that appear in each column only (the scan does not pay
+        # for itself on 7- and 8-letter words, whose columns use most letters)
         M = masks(L, [set(c) for c in zip(*words)])
     else:
         M = FULL[L]
     fa = {FB(s)}
     fb = {FB(g)}
     da = db = 0
-    budget = n * L // 1024 + 16
+    # small sparse cases count keys at once; 3-letter cases are dense
+    budget = n * L // 1024 + (16 if L == 3 else 0)
     expanded = found = 0
     CI = None
     while True:
@@ -72,29 +74,44 @@ def solve(L, s, g, words):
             expanded += len(fa)
             found += len(nx)
             if expanded > budget and found < 3 * expanded:
-                # sparse graph searched widely: count each position's keys
-                # over the words not yet expanded (d), then only try
-                # positions where another such word shares the key. Each
-                # word expanded from here on is in d now, so it is counted
-                # once and taken off its keys' counts as it is expanded; a
-                # count never falls below the number of words of d with
-                # that key, so no neighbour is skipped. (Imported here:
-                # most batches never need it.)
+                # sparse graph searched widely: positions are taken in
+                # groups (pairs from 6 letters up, else single), and each
+                # group's key (the word with the group's letters blanked) is
+                # counted over the words not yet expanded (d), in one
+                # Counter (keys of different groups blank different bytes,
+                # so they never collide). A word then only tries a group's
+                # positions where another such word shares the group key: a
+                # neighbour differing at a position of the group shares it.
+                # Each word expanded from here on is in d now, so it is
+                # counted once and taken off its keys' counts as it is
+                # expanded; a count never falls below the number of words
+                # of d with that key, so no neighbour is skipped. (Imported
+                # here: most batches never need it.)
                 from collections import Counter
+                from itertools import chain
+                full = (1 << (8 * L)) - 1
+                G = 2 if L >= 6 else 1
                 CI = []
-                for inv, dl in M:
-                    c = Counter(map(inv.__and__, d))
-                    CI.append((c.__getitem__, c.__setitem__, inv, dl))
+                for j in range(0, L, G):
+                    grp = M[j:j + G]
+                    ginv = full
+                    for inv, _dl in grp:
+                        ginv &= inv
+                    CI.append((ginv, grp))
+                c = Counter(chain(*[map(gi.__and__, d) for gi, _g in CI]))
+                get = c.__getitem__
+                put = c.__setitem__
         else:
             for w in fa:
                 r = set()
                 u = r.update
-                for get, put, inv, dl in CI:
-                    k = w & inv
+                for ginv, grp in CI:
+                    k = w & ginv
                     c = get(k) - 1
                     if c > 0:
                         put(k, c)
-                        u(filter(has, map(k.__or__, dl)))
+                        for inv, dl in grp:
+                            u(filter(has, map((w & inv).__or__, dl)))
                 if r:
                     if not meet(r):
                         return da + 1 + db
