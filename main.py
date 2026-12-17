@@ -77,9 +77,10 @@ def solve(L, s, g, words):
                 # sparse graph searched widely: positions are taken in
                 # groups (pairs from 6 letters up, else single), and each
                 # group's key (the word with the group's letters blanked) is
-                # counted over the words not yet expanded (d), in one
-                # Counter (keys of different groups blank different bytes,
-                # so they never collide). A word then only tries a group's
+                # counted over the words not yet expanded (d), one dict per
+                # group, filled by collections' own C counting helper (the
+                # collections package itself costs ~1.7 ms to import, the
+                # built-in _collections nothing). A word then only tries a group's
                 # positions where another such word shares the group key: a
                 # neighbour differing at a position of the group shares it.
                 # Each word expanded from here on is in d now, so it is
@@ -87,8 +88,7 @@ def solve(L, s, g, words):
                 # expanded; a count never falls below the number of words
                 # of d with that key, so no neighbour is skipped. (Imported
                 # here: most batches never need it.)
-                from collections import Counter
-                from itertools import chain
+                from _collections import _count_elements
                 full = (1 << (8 * L)) - 1
                 G = 2 if L >= 6 else 1
                 CI = []
@@ -97,15 +97,14 @@ def solve(L, s, g, words):
                     ginv = full
                     for inv, _dl in grp:
                         ginv &= inv
-                    CI.append((ginv, grp))
-                c = Counter(chain(*[map(gi.__and__, d) for gi, _g in CI]))
-                get = c.__getitem__
-                put = c.__setitem__
+                    c = {}
+                    _count_elements(c, map(ginv.__and__, d))
+                    CI.append((c.__getitem__, c.__setitem__, ginv, grp))
         else:
             for w in fa:
                 r = set()
                 u = r.update
-                for ginv, grp in CI:
+                for get, put, ginv, grp in CI:
                     k = w & ginv
                     c = get(k) - 1
                     if c > 0:
