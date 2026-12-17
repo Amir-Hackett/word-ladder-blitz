@@ -49,7 +49,9 @@ def solve(L, s, g, words):
     if n <= 5000 and L <= 6:
         # letters that appear in each column only (the scan does not pay
         # for itself on 7- and 8-letter words, whose columns use most letters)
-        M = masks(L, [set(c) for c in zip(*words)])
+        # column p of the joined words is every L-th byte from p
+        j = b"".join(words)
+        M = masks(L, [set(j[p::L]) for p in range(L)])
     else:
         M = FULL[L]
     fa = {int(s, 32)}
