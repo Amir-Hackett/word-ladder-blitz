@@ -59,18 +59,17 @@ def solve(L, s, g, words):
         d -= fa
         nx = set()
         upd = nx.update
-        has = d.__contains__
+        # one C call per probe: the candidates that are words of d
+        di = d.intersection
         meet = fb.isdisjoint
         if CI is None:
             for w in fa:
-                r = set()
-                u = r.update
                 for inv, dl in M:
-                    u(filter(has, map((w & inv).__or__, dl)))
-                if r:
-                    if not meet(r):
-                        return da + 1 + db
-                    upd(r)
+                    r = di(map((w & inv).__or__, dl))
+                    if r:
+                        if not meet(r):
+                            return da + 1 + db
+                        upd(r)
             expanded += len(fa)
             found += len(nx)
             if expanded > budget and found < 3 * expanded:
@@ -102,19 +101,23 @@ def solve(L, s, g, words):
                     CI.append((c.__getitem__, c.__setitem__, ginv, grp))
         else:
             for w in fa:
-                r = set()
-                u = r.update
                 for get, put, ginv, grp in CI:
                     k = w & ginv
                     c = get(k) - 1
                     if c > 0:
                         put(k, c)
                         for inv, dl in grp:
-                            u(filter(has, map((w & inv).__or__, dl)))
-                if r:
-                    if not meet(r):
-                        return da + 1 + db
-                    upd(r)
+                            r = di(map((w & inv).__or__, dl))
+                            if r:
+                                if not meet(r):
+                                    return da + 1 + db
+                                upd(r)
+                                if c == 1:
+                                    # c bounds the other words of d that
+                                    # share the group key, and r is one of
+                                    # them: the group's other positions
+                                    # hold no word of d
+                                    break
         if not nx:
             return -1
         fa = nx
