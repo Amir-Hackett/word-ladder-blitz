@@ -3,20 +3,27 @@ import os
 
 gc.disable()  # no reference cycles are made; skip collector passes
 
-# Words are read as bytes and handled as big-endian ints, one byte per letter.
-# For a position p, (w & inv) blanks that letter and (w & inv) | (c << sh)
-# puts letter c there, so a word's candidates at p come from one C-level map.
+# The input's letters a..z are translated to the base-32 digits 0..9a..p, so
+# int(word, 32) packs a word into 5 bits a letter: up to 6 letters it is an
+# int of one 30-bit digit, cheaper to hash, mask and compare than 8 bits a
+# letter. For a position p, (w & inv) blanks that letter and
+# (w & inv) | (c << sh) puts letter c there, so a word's candidates at p come
+# from one C-level map. The translation is one-to-one on letters, so equal
+# words stay equal and the letter-by-letter structure is unchanged.
 
-FB = int.from_bytes
+from itertools import repeat
+
+TR = bytes.maketrans(b"abcdefghijklmnopqrstuvwxyz", b"0123456789abcdefghijklmnop")
+VAL = {c: int(chr(c), 32) for c in b"0123456789abcdefghijklmnop"}
 
 
 def masks(L, cols=None):
-    full = (1 << (8 * L)) - 1
+    full = (1 << (5 * L)) - 1
     out = []
     for p in range(L):
-        sh = 8 * (L - 1 - p)
-        cs = range(97, 123) if cols is None else cols[p]
-        out.append((full ^ (0xFF << sh), [c << sh for c in cs]))
+        sh = 5 * (L - 1 - p)
+        cs = range(26) if cols is None else [VAL[c] for c in cols[p]]
+        out.append((full ^ (0x1F << sh), [c << sh for c in cs]))
     return out
 
 
@@ -38,15 +45,15 @@ def solve(L, s, g, words):
     if s == g:
         return 0
     n = len(words)
-    d = set(map(FB, words))
+    d = set(map(int, words, repeat(32)))
     if n <= 5000 and L <= 6:
         # letters that appear in each column only (the scan does not pay
         # for itself on 7- and 8-letter words, whose columns use most letters)
         M = masks(L, [set(c) for c in zip(*words)])
     else:
         M = FULL[L]
-    fa = {FB(s)}
-    fb = {FB(g)}
+    fa = {int(s, 32)}
+    fb = {int(g, 32)}
     da = db = 0
     # small sparse cases count keys at once; 3-letter cases are dense
     budget = n * L // 1024 + (16 if L == 3 else 0)
@@ -88,7 +95,7 @@ def solve(L, s, g, words):
                 # of d with that key, so no neighbour is skipped. (Imported
                 # here: most batches never need it.)
                 from _collections import _count_elements
-                full = (1 << (8 * L)) - 1
+                full = (1 << (5 * L)) - 1
                 G = 2 if L >= 6 else 1
                 CI = []
                 for j in range(0, L, G):
@@ -129,7 +136,7 @@ def main():
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     name = [f for f in os.listdir(in_dir) if f.endswith(".in")][0]
     with open(os.path.join(in_dir, name), "rb") as f:
-        tok = f.read().split()
+        tok = f.read().translate(TR).split()
     t = int(tok[0])
     i = 1
     out = []
